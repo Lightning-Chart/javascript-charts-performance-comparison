@@ -246,6 +246,8 @@
                         let iSample = 0
                         let total = dataSetSize // absolute index one past the newest point in the window
                         let tPrev = tStart
+                        let reuseBufX
+                        let reuseBufsY
 
                         const frame = () => {
                             frameCount += 1
@@ -254,11 +256,24 @@
                             tPrev = t
                             const appendCount = Math.round((appendPointsPerSecond * d) / 1000)
                             if (appendCount > 0) {
-                                const ax = new Float64Array(appendCount)
+                                // Buffers are reused across frames and grown only when needed, as in the SciChart test page
+                                if (!reuseBufX || reuseBufX.length < appendCount) {
+                                    reuseBufX = new Float64Array(appendCount * 2)
+                                    reuseBufsY = new Array(channels).fill(0).map(() => new Float32Array(appendCount * 2))
+                                }
+                                const ax = reuseBufX.subarray(0, appendCount)
                                 for (let i = 0; i < appendCount; i += 1) ax[i] = xNext + i
                                 for (let ch = 0; ch < channels; ch += 1) {
-                                    const ay = new Float32Array(appendCount)
-                                    for (let i = 0; i < appendCount; i += 1) ay[i] = dataSets[ch][(iSample + i) % dataSetSize]
+                                    const ay = reuseBufsY[ch].subarray(0, appendCount)
+                                    // Contiguous block copies (subarray + set) instead of one modulo lookup per sample
+                                    let done = 0
+                                    let s = iSample % dataSetSize
+                                    while (done < appendCount) {
+                                        const n = Math.min(appendCount - done, dataSetSize - s)
+                                        ay.set(dataSets[ch].subarray(s, s + n), done)
+                                        done += n
+                                        s = (s + n) % dataSetSize
+                                    }
                                     chart.appendData(ch, { x: ax, y: ay }, { maxPoints: dataSetSize })
                                     addToBlocks(ch, ay, total)
                                 }
