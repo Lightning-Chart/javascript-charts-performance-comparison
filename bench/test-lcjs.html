@@ -190,6 +190,8 @@
                                     let iSample = 0
                                     let x = dataSetSize
                                     let tPrev = window.performance.now()
+                                    let reuseBufX
+                                    let reuseBufsY
 
                                     axisXBottom.setStopped(false).setScrollStrategy(AxisScrollStrategies.scrolling)
 
@@ -201,8 +203,13 @@
                                         const appendDataPointCount = Math.round((appendPointsPerSecond * d) / 1000)
 
                                         // Append data implementation for LCJS
-                                        const dataAppendX = new Float64Array(appendDataPointCount)
-                                        const dataAppend = new Array(channels).fill(0).map(() => new Float32Array(appendDataPointCount))
+                                        // Buffers are reused across frames and grown only when needed, as in the SciChart test page
+                                        if (!reuseBufX || reuseBufX.length < appendDataPointCount) {
+                                            reuseBufX = new Float64Array(appendDataPointCount * 2)
+                                            reuseBufsY = new Array(channels).fill(0).map(() => new Float32Array(appendDataPointCount * 2))
+                                        }
+                                        const dataAppendX = reuseBufX.subarray(0, appendDataPointCount)
+                                        const dataAppend = reuseBufsY.map((by) => by.subarray(0, appendDataPointCount))
                                         // Same values as filling row by row, but copied one channel at a time in contiguous blocks
                                         // (subarray + set): reading N source arrays and writing N+1 targets per row is memory bound.
                                         const firstSample = (iSample + 1) % dataSetSize
