@@ -203,14 +203,24 @@
                                         // Append data implementation for LCJS
                                         const dataAppendX = new Float64Array(appendDataPointCount)
                                         const dataAppend = new Array(channels).fill(0).map(() => new Float32Array(appendDataPointCount))
+                                        // Same values as filling row by row, but copied one channel at a time in contiguous blocks
+                                        // (subarray + set): reading N source arrays and writing N+1 targets per row is memory bound.
+                                        const firstSample = (iSample + 1) % dataSetSize
                                         for (let i = 0; i < appendDataPointCount; i += 1) {
-                                            x += 1
-                                            iSample = (iSample + 1) % dataSetSize
-                                            dataAppendX[i] = x
-                                            for (let ch = 0; ch < channels; ch += 1) {
-                                                dataAppend[ch][i] = dataSetsY[ch][iSample]
+                                            dataAppendX[i] = x + 1 + i
+                                        }
+                                        x += appendDataPointCount
+                                        for (let ch = 0; ch < channels; ch += 1) {
+                                            let done = 0
+                                            let s = firstSample
+                                            while (done < appendDataPointCount) {
+                                                const n = Math.min(appendDataPointCount - done, dataSetSize - s)
+                                                dataAppend[ch].set(dataSetsY[ch].subarray(s, s + n), done)
+                                                done += n
+                                                s = (s + n) % dataSetSize
                                             }
                                         }
+                                        iSample = (iSample + appendDataPointCount) % dataSetSize
                                         dataSet.appendSamples({
                                             x: dataAppendX,
                                             ...Object.fromEntries(new Array(channels).fill(0).map((_, i) => [`y${i}`, dataAppend[i]])),

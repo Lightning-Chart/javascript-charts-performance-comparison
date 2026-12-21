@@ -258,7 +258,15 @@
                                 for (let i = 0; i < appendCount; i += 1) ax[i] = xNext + i
                                 for (let ch = 0; ch < channels; ch += 1) {
                                     const ay = new Float32Array(appendCount)
-                                    for (let i = 0; i < appendCount; i += 1) ay[i] = dataSets[ch][(iSample + i) % dataSetSize]
+                                    // Contiguous block copies (subarray + set) instead of one modulo lookup per sample
+                                    let done = 0
+                                    let s = iSample % dataSetSize
+                                    while (done < appendCount) {
+                                        const n = Math.min(appendCount - done, dataSetSize - s)
+                                        ay.set(dataSets[ch].subarray(s, s + n), done)
+                                        done += n
+                                        s = (s + n) % dataSetSize
+                                    }
                                     chart.appendData(ch, { x: ax, y: ay }, { maxPoints: dataSetSize })
                                     addToBlocks(ch, ay, total)
                                 }

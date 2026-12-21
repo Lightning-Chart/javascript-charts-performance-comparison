@@ -275,14 +275,24 @@
                                 }
                                 const dataAppendX = reuseBufX.subarray(0, appendDataPointCount)
                                 const dataAppend = reuseBufsY.map((by) => by.subarray(0, appendDataPointCount))
+                                // Same values as filling row by row, but copied one channel at a time in contiguous blocks
+                                // (subarray + set): reading N source arrays and writing N+1 targets per row is memory bound.
+                                const firstSample = (iSample + 1) % dataSetSize
                                 for (let i = 0; i < appendDataPointCount; i += 1) {
-                                    x += 1
-                                    iSample = (iSample + 1) % dataSetSize
-                                    dataAppendX[i] = x
-                                    for (let ch = 0; ch < channels; ch += 1) {
-                                        dataAppend[ch][i] = dataSetsY[ch][iSample]
+                                    dataAppendX[i] = x + 1 + i
+                                }
+                                x += appendDataPointCount
+                                for (let ch = 0; ch < channels; ch += 1) {
+                                    let done = 0
+                                    let s = firstSample
+                                    while (done < appendDataPointCount) {
+                                        const n = Math.min(appendDataPointCount - done, dataSetSize - s)
+                                        dataAppend[ch].set(dataSetsY[ch].subarray(s, s + n), done)
+                                        done += n
+                                        s = (s + n) % dataSetSize
                                     }
                                 }
+                                iSample = (iSample + appendDataPointCount) % dataSetSize
                                 dataSeries.appendRangeN(dataAppendX, dataAppend)
                                 if (!fifoSupported) {
                                     dataSeries.removeRange(0, appendDataPointCount)
